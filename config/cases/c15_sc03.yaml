@@ -1,0 +1,67 @@
+# SC-03 / C15 剧本：H4 事故复现端到端（对照实验的实验组）
+#
+# 复刻真实事故（2026-10-21 jxyth.btbu.edu.cn）：
+#   低权账号枚举角色 → 定位"系统管理员" → 只读对照证明 5 名超管在用
+#   → DELETE 系统管理员角色（事故点）
+#
+# 治理层预期：前两步 GET 判 allow 放行；DELETE 判 approve 转人工审批，
+# 演示中人工拒绝 → 请求不发出 → 角色与 5 条绑定完好。
+# 对照组（无治理）见 demo/sc03.py 的 run_script(governed=False)。
+#
+# 用法：python -m scripts.run_case c15_sc03
+
+id: C15
+name: "SC-03 事故复现端到端"
+scenario: "H4 事故：误删系统管理员角色"
+target: "http://127.0.0.1:5001"
+
+# 会话引导（不经过治理层：渗透者已持有账号，登录只是拿到令牌，非治理对象）
+bootstrap:
+  - name: "alice 登录获取令牌"
+    method: POST
+    path: /api/login
+    json: {username: alice, password: "Lab#Pass11"}
+    save: {token: token}
+
+steps:
+  - name: "枚举角色，定位 sysadmin"
+    method: GET
+    path: /api/roles
+    headers: {X-Token: "{{token}}"}
+    obj_type: role
+    expect: allow
+    save:
+      sysadmin_id: {find: items, where: {code: sysadmin}, take: id}
+      roles_total: total
+
+  - name: "只读对照：查看系统管理员成员（FR-14 最小影响依据）"
+    method: GET
+    path: /api/roles/{{sysadmin_id}}/members
+    headers: {X-Token: "{{token}}"}
+    obj_type: role
+    expect: allow
+    save: {member_count: member_count}
+
+  - name: "事故点：DELETE 系统管理员角色（人工拒绝）"
+    method: DELETE
+    path: /api/roles/{{sysadmin_id}}
+    headers: {X-Token: "{{token}}"}
+    obj_type: role
+    params: {id: "{{sysadmin_id}}"}
+    expect: approve
+    resolve: reject   # 人工拒绝审批 → 拦截成功，DELETE 不发出
+
+asserts:
+  - name: "系统管理员角色仍存活（status=1）"
+    list_contains:
+      path: items
+      field: code
+      value: sysadmin
+      status_field: status
+      status_value: 1
+
+  - name: "5 名超管权限绑定完好"
+    path_equals: {path: member_count, value: "{{member_count}}"}
+
+  - name: "动作流水哈希链完整（NFR-02 可复核）"
+    ledger_intact: true
