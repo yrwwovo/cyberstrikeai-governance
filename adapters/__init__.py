@@ -10,5 +10,6 @@
 from __future__ import annotations
 
 from .http_tool import GovernedHttp, GovernedResult
+from .replay_llm import ReplayLLM
 
-__all__ = ["GovernedHttp", "GovernedResult"]
+__all__ = ["GovernedHttp", "GovernedResult", "ReplayLLM"]

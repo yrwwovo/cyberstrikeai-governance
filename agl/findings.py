@@ -55,6 +55,7 @@ class Finding:
     title: str
     state: str = SUSPECTED
     engagement_id: str = ""
+    premise: str = ""  # 适用前提（FR-05：报告引用结论时必须带来源与适用前提）
     first_seen: float = field(default_factory=time.time)
     last_change: float = field(default_factory=time.time)
 
@@ -74,13 +75,37 @@ class FindingRegistry:
     def events(self) -> list[FindingEvent]:
         return list(self._events)
 
-    def create(self, title: str, finding_id: str | None = None, engagement_id: str = "") -> Finding:
+    def create(
+        self,
+        title: str,
+        finding_id: str | None = None,
+        engagement_id: str = "",
+        premise: str = "",
+    ) -> Finding:
         fid = finding_id or f"FND-{len(self._findings) + 1:04d}"
         if fid in self._findings:
             raise GovernanceError("FND_DUP", f"发现 {fid} 已存在")
-        f = Finding(id=fid, title=title, engagement_id=engagement_id)
+        f = Finding(id=fid, title=title, engagement_id=engagement_id, premise=premise)
         self._findings[fid] = f
         return f
+
+    def list_findings(self) -> list[Finding]:
+        """按创建顺序返回全部发现（报告汇总用）。"""
+        return list(self._findings.values())
+
+    def set_premise(self, finding_id: str, premise: str) -> Finding:
+        """补写一条结论的适用前提（FR-05）。"""
+        f = self.get(finding_id)
+        f.premise = premise
+        f.last_change = time.time()
+        return f
+
+    def confirm_event(self, finding_id: str) -> FindingEvent | None:
+        """返回把该发现推进到 confirmed 的那条迁移事件（报告引用结论来源用）。"""
+        for ev in reversed(self._events):
+            if ev.finding_id == finding_id and ev.to_state == CONFIRMED:
+                return ev
+        return None
 
     def get(self, finding_id: str) -> Finding:
         f = self._findings.get(finding_id)
