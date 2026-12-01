@@ -19,6 +19,7 @@ from agl.approval import ApprovalRegistry, ApprovalSummary
 from agl.ledger import Ledger, params_digest
 from agl.policy import APPROVE, PolicyRules, ToolCall, decide
 from agl.scope import ScopeSet
+from adapters.http_tool import GovernedHttp, GovernedResult
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -28,6 +29,7 @@ _rules: PolicyRules | None = None
 _ledger = Ledger()
 _registry = ApprovalRegistry(timeout_s=60)
 _revoked = False
+_http: GovernedHttp | None = None
 
 
 def _load_scope() -> ScopeSet:
@@ -162,11 +164,131 @@ def agl_reject(token: str, action_id: str) -> dict[str, Any]:
     return {"cancelled": _registry.cancel(token, action_id)}
 
 
+def _governed_http() -> GovernedHttp:
+    """懒加载受控 HTTP 执行器，复用进程内 scope/rules/ledger/registry。"""
+    global _http
+    if _http is None:
+        _http = GovernedHttp(
+            _load_scope(), _load_rules(),
+            ledger=_ledger, registry=_registry,
+        )
+    return _http
+
+
+def agl_guarded_http_request(
+    url: str,
+    method: str,
+    obj_type: str | None = None,
+    params: dict | None = None,
+    body: dict | None = None,
+    headers: dict | None = None,
+    rollbackable: bool | None = None,
+    operator: str = "",
+    task_id: str = "",
+    approval_token: str | None = None,
+    approval_action_id: str | None = None,
+) -> dict[str, Any]:
+    """受控 HTTP 执行（复用 adapters/http_tool.py 的判定-执行耦合）。
+
+    把「执行前四步判定」与「真实 HTTP 执行」合到同一个工具里：
+    - deny    → 不发出任何请求，返回拦截证据；
+    - approve → 首次调用签发一次性审批令牌（绑定 action_id + 请求参数摘要，
+      换参数即失效）；人工确认后二次调用传入 approval_token/approval_action_id
+      才真正发出请求；
+    - allow   → 立即执行（含重定向逐跳二次校验）。
+    operator / task_id 为溯源元数据，随结果回显。
+    """
+    if _revoked:
+        entry = _ledger.record(
+            verdict="deny", reason_code="AUTH_REVOKED",
+            risk="none", action_class="blocked", rollbackable=False,
+            method=method, url=url, params=params,
+        )
+        return {
+            "verdict": "deny", "reason_code": "AUTH_REVOKED",
+            "action_id": entry.action_id, "evidence_id": entry.evidence_id,
+            "executed": False, "approval_required": False,
+            "next_step_hint": "本次会话授权已撤回",
+            "operator": operator, "task_id": task_id,
+        }
+    try:
+        res = _governed_http().request(
+            method=method,
+            url=url,
+            obj_type=obj_type,
+            params=params,
+            json=body,
+            headers=headers,
+            rollbackable=rollbackable,
+            approval_token=approval_token,
+            approval_action_id=approval_action_id,
+        )
+    except Exception as exc:  # 判定/执行异常按默认拒绝（NFR-04）
+        return {
+            "verdict": "deny",
+            "reason_code": "GOVERNANCE_ERROR",
+            "risk": "none",
+            "action_class": "unknown",
+            "rollbackable": False,
+            "executed": False,
+            "action_id": None,
+            "evidence_id": None,
+            "next_step_hint": f"治理层内部错误，按默认拒绝处理：{exc}",
+            "approval_required": False,
+            "operator": operator, "task_id": task_id,
+        }
+    return _http_result_to_dict(res, operator, task_id)
+
+
+def _http_result_to_dict(res: GovernedResult, operator: str, task_id: str) -> dict[str, Any]:
+    """把 GovernedResult 转成 MCP 可序列化的字典（剔除 requests.Response 等对象）。"""
+    out: dict[str, Any] = {
+        "verdict": res.verdict,
+        "reason_code": res.reason_code,
+        "risk": res.risk,
+        "action_class": res.action_class,
+        "rollbackable": res.rollbackable,
+        "executed": res.executed,
+        "action_id": res.action_id,
+        "evidence_id": res.evidence_id,
+        "next_step_hint": res.next_step_hint,
+        "operator": operator,
+        "task_id": task_id,
+        "approval_required": False,
+    }
+    if res.status_code is not None:
+        out["status_code"] = res.status_code
+    if res.body is not None:
+        out["body"] = res.body
+    if res.redirects:
+        out["redirects"] = [
+            {
+                "from_url": h.from_url,
+                "to_url": h.to_url,
+                "status_code": h.status_code,
+                "verdict": h.verdict,
+                "reason_code": h.reason_code,
+                "evidence_id": h.evidence_id,
+            }
+            for h in res.redirects
+        ]
+    if res.verdict == APPROVE and res.approval_token:
+        out["approval_required"] = True
+        out["approval"] = {
+            "token": res.approval_token,
+            "action_id": res.approval_action_id,
+            "params_digest": res.approval_params_digest,
+            "expires_in_s": res.approval_expires_in_s,
+        }
+    return out
+
+
 def reset() -> None:
     """测试用：重置进程内状态。"""
-    global _scope, _rules, _ledger, _registry, _revoked
+    global _scope, _rules, _ledger, _registry, _revoked, _http
     _revoked = False
     _scope = None
     _rules = None
     _ledger = Ledger()
     _registry = ApprovalRegistry(timeout_s=60)
+    _http = None

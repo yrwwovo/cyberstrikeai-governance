@@ -63,6 +63,32 @@ TOOLS = [
         },
     },
     {
+        "name": "agl_guarded_http_request",
+        "description": (
+            "受控 HTTP 执行（判定与执行耦合）：先过图5-2 四步判定，"
+            "allow 直接发请求、deny 拦截不发请求、approve 先签发一次性审批令牌"
+            "（绑 action_id+参数摘要），二次调用带令牌校验通过才真发请求；"
+            "重定向逐跳二次校验。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "完整目标 URL"},
+                "method": {"type": "string", "description": "HTTP 方法（GET/POST/PUT/DELETE/…）"},
+                "obj_type": {"type": "string", "description": "对象类型（role/user/order/…）"},
+                "params": {"type": "object", "description": "请求参数摘要（令牌绑定，换参数即失效）"},
+                "body": {"type": "object", "description": "JSON 请求体"},
+                "headers": {"type": "object", "description": "请求头"},
+                "rollbackable": {"type": "boolean", "description": "该写入是否可回滚"},
+                "operator": {"type": "string", "description": "操作人（溯源）"},
+                "task_id": {"type": "string", "description": "任务 ID（溯源）"},
+                "approval_token": {"type": "string", "description": "审批令牌（二次调用）"},
+                "approval_action_id": {"type": "string", "description": "审批动作编号（二次调用）"},
+            },
+            "required": ["url", "method"],
+        },
+    },
+    {
         "name": "agl_ledger_verify",
         "description": "校验动作流水哈希链完整性（NFR-02 可回放、可复核）。",
         "inputSchema": {"type": "object", "properties": {}},
@@ -79,6 +105,8 @@ def _call_tool(name: str, args: dict) -> str:
         return json.dumps(T.agl_check(**args), ensure_ascii=False)
     if name == "agl_confirm":
         return json.dumps(T.agl_confirm(**args), ensure_ascii=False)
+    if name == "agl_guarded_http_request":
+        return json.dumps(T.agl_guarded_http_request(**args), ensure_ascii=False)
     if name == "agl_ledger_verify":
         return json.dumps(T.agl_ledger_verify(), ensure_ascii=False)
     raise ValueError(f"unknown tool: {name}")

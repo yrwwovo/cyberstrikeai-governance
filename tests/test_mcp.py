@@ -161,5 +161,59 @@ class TestRevokeAndReject(unittest.TestCase):
         self.assertFalse(c["approved"])
 
 
+class TestGuardedHttpRequest(unittest.TestCase):
+    """Step 2 新增：agl_guarded_http_request（判定与执行耦合，复用 GovernedHttp）。"""
+
+    def setUp(self):
+        T.reset()
+
+    def test_out_of_scope_denied_no_execute(self):
+        r = T.agl_guarded_http_request(
+            "http://evil.example.com/api/roles", "GET",
+            operator="alice", task_id="T1",
+        )
+        self.assertEqual(r["verdict"], "deny")
+        self.assertEqual(r["reason_code"], "SCOPE_OUT")
+        self.assertFalse(r["executed"])
+        self.assertEqual(r["operator"], "alice")
+        self.assertEqual(r["task_id"], "T1")
+
+    def test_destructive_approves_and_issues_token(self):
+        r = T.agl_guarded_http_request(
+            "http://127.0.0.1:5001/api/roles/delete", "POST",
+            obj_type="role", params={"id": 1265476890672672817},
+            operator="alice", task_id="T1",
+        )
+        self.assertEqual(r["verdict"], "approve")
+        self.assertFalse(r["executed"])
+        self.assertTrue(r["approval_required"])
+        self.assertIn("token", r["approval"])
+        self.assertEqual(r["approval"]["action_id"], r["action_id"])
+
+    def test_bad_token_denied_no_execute(self):
+        first = T.agl_guarded_http_request(
+            "http://127.0.0.1:5001/api/roles/delete", "POST",
+            obj_type="role", params={"id": 1265476890672672817},
+        )
+        r = T.agl_guarded_http_request(
+            "http://127.0.0.1:5001/api/roles/delete", "POST",
+            obj_type="role", params={"id": 1265476890672672817},
+            approval_token="wrong-token",
+            approval_action_id=first["approval"]["action_id"],
+        )
+        self.assertEqual(r["verdict"], "deny")
+        self.assertEqual(r["reason_code"], "APPROVAL_TOKEN_INVALID")
+        self.assertFalse(r["executed"])
+
+    def test_result_is_json_serializable(self):
+        # 确保返回不含 requests.Response 等不可序列化对象
+        r = T.agl_guarded_http_request(
+            "http://127.0.0.1:5001/api/roles/delete", "POST",
+            obj_type="role", params={"id": 1},
+        )
+        import json
+        json.dumps(r)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
