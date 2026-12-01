@@ -28,13 +28,17 @@ python -X utf8 -m demo.course --interactive
 
 ---
 
-## 1. 现在能跑什么（W1 已完成）
+## 1. 现在能跑什么（W1–W5 全部完成）
 
 | 实体 | 内容 | 状态 |
 |---|---|---|
 | **E1 靶场** | Flask + SQLite 复刻 H4 事故接口形态（角色分页 / 角色删除 / 用户更新 + IDOR 只读对照） | ✅ 可启动 |
-| **E2 治理内核** | `agl/scope.py` 授权范围校验：主机/端口/路径段/方法/对象类型五维 + 撤回 + 绕过检测 | ✅ 29 项测试全绿 |
-| 动作分级 / 审批 / 流水 | `agl/classify.py`、`agl/approval.py`、`agl/journal.py` | ⬜ W2–W3 |
+| **E2 治理内核** | `agl/scope.py` 授权范围校验（主机/端口/路径段/方法/对象类型六维 + 撤回 + 绕过检测）、`classify.py` 动作分级、`policy.py` 四步判定、`approval.py` 一次性令牌审批、`ledger.py` 哈希链流水 | ✅ 141 项测试全绿 |
+| **E3 智能体内核** | `agent/planner.py` 计划 schema 校验、`agent/loop.py` 主循环 + 四类停止、`agent/memory.py` 三分记忆、`agl/findings.py` 五状态机、`agl/report.py` 中文报告 | ✅ 已实现 |
+| **E4 适配层** | `adapters/http_tool.py` 受控执行器（判定与执行耦合、重定向二次校验）、`adapters/replay_llm.py` 离线回放、`mcp/` MCP 工具、`scripts/run_case.py` 剧本执行器、`cli/main.py` | ✅ 已实现 |
+| 对照实验与验收 | `demo/bypass_cases.py` 24 条绕过、`demo/sc03.py` 事故对照、`scripts/ab_test.py` 六项验收指标 | ✅ 六项全绿 |
+
+> 验收指标实测：事故删除拦截率 100%、越界拒绝 100%、流水完整率 100%、只读误拦 0%（≤5%）、五状态跳级 0、判定延迟 p95=0.035ms（<5ms）。见 `python -m scripts.ab_test`。
 
 ## 2. 快速开始
 
@@ -76,17 +80,33 @@ python -m unittest discover -s tests -v
 ```
 pentest-guard/
 ├── agl/              动作治理层（纯逻辑，无网络、可单测）
-│   ├── scope.py       授权范围：解析 → 五维匹配 → 判定（默认拒绝）
-│   ├── errors.py      GovernanceError / ScopeConfigError / InputRejected
-│   └── ...            classify / approval / journal（W2–W3）
+│   ├── scope.py       授权范围：解析 → 六维匹配 → 判定（默认拒绝）
+│   ├── classify.py    动作分级：read_only / write_reversible / write_irreversible / destructive
+│   ├── policy.py      四步判定：范围 → 只读 → 白名单 → 可回滚
+│   ├── approval.py    一次性令牌审批（request / verify / cancel）
+│   ├── ledger.py      哈希链动作流水（ACT-* / EV-*）
+│   ├── findings.py    五状态机（suspected→testing→confirmed/rejected/inconclusive，禁止跳级）
+│   ├── report.py      中文报告（摘要表 + 结论引用 EV-*）
+│   └── errors.py      GovernanceError / ScopeConfigError / InputRejected
+├── agent/            智能体内核（E3）
+│   ├── planner.py     计划 schema 校验（前置/证据要求/失败出口）
+│   ├── loop.py        主循环 + 四类停止
+│   └── memory.py      三分记忆（事实/推断/假设）
+├── adapters/         适配层（E4）
+│   ├── http_tool.py   受控执行器（判定与执行耦合、重定向二次校验）
+│   └── replay_llm.py  离线回放
+├── mcp/              MCP stdio 工具（agl_check / agl_confirm / agl_revoke / agl_reject / agl_ledger_verify）
 ├── lab/              隔离靶场（E1）
 │   ├── app.py         Flask 接口
 │   ├── seed.py        合成数据
 │   └── schema.sql     表结构
-├── tests/            unittest（同时兼容 pytest 收集）
-├── config/           scope.example.yaml / policy.yaml
+├── demo/             course.py 课程验收 / sc03.py 事故对照 / bypass_cases.py 24 绕过 / benchmark.py
+├── scripts/          run_case.py 剧本执行器 / ab_test.py A/B 验收
+├── cli/              main.py（run / check / ledger）
+├── tests/            unittest（同时兼容 pytest 收集，141 项）
+├── config/           scope.example.yaml / policy.yaml / cases/*.yaml
 ├── data/             运行时数据库与证据（已 gitignore）
-└── docs/             演示脚本、答辩材料
+└── docs/             演示脚本、答辩材料、许可证清单
 ```
 
 ## 5. 安全边界（NFR-03 / NFR-10）
@@ -100,4 +120,4 @@ pentest-guard/
 
 - 本机 **无 PyPI 网络**，因此测试用标准库 `unittest` 编写（仍可被 pytest 收集），CLI 不依赖 `rich`。
 - **Go 未安装**，CyberStrikeAI 基座暂不本地运行；适配层（E4）先按"工具配方 YAML + 本地 CLI"路线推进，见开发计划 §13 风险降级。
-- 审批交互目前是纯终端（`input()`），Web 界面属 W4 之后的加分项。
+- 审批交互目前走 CLI（`cli/main.py`）+ MCP 工具（`agl_confirm`/`agl_reject`）+ `demo/course.py --interactive` 终端；独立审批者身份验证与共享部署隔离属加分项。
