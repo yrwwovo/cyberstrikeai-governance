@@ -1,0 +1,13 @@
+# 运行产物
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# 证据与流水（NFR-03：证据不入公开仓库）
+data/evidence/
+data/replay/*.jsonl
+
+# 本地配置（可能含令牌）
+config/scope.local.yaml
