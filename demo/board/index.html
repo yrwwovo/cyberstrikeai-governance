@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AGL · 动作治理工作台</title><link rel="stylesheet" href="/board/style.css">
+<header><div><svg width="34" height="36" viewBox="0 0 34 36" fill="none" stroke="#60e6bf" stroke-width="2.6"><path d="M17 2 31 8v10q-1 10-14 16Q4 28 3 18V8Z"/><path d="m10 17 5 5 10-11"/></svg><strong>AGL</strong><b id="brand">动作治理工作台</b><span>第五组 · 软件需求工程</span><em>本地模拟</em></div></header>
+<main>
+<div id="host" hidden></div>
+<div class="heading"><div><small id="eyebrow">01 / 任务演示</small><h1 id="title">角色名称变更</h1></div>
+<a href="/business" target="_blank" rel="noopener" id="open">打开业务核对页　↗</a></div>
+<div id="error" role="alert"></div>
+<div class="grid">
+<section><div class="row"><b id="caption">操作申请</b><em id="status">正在连接</em></div>
+<h2 id="prompt"></h2><p id="hint"></p>
+<div id="compare"><div><small id="before">初始名称</small><strong>合成角色 A</strong></div>
+<svg width="46" height="28" viewBox="0 0 46 28" stroke="currentColor" fill="none" stroke-width="2"><path d="M2 14h40m-10-9 10 9-10 9"/></svg>
+<div><small id="after">拟修改为</small><strong id="value">合成角色 B</strong></div></div>
+<div id="buttons"></div>
+</section>
+<section id="side"><div class="row"><b>演示场景</b><small>选择即开始</small></div>
+<button data-op="change"><i>01</i><span>人工审批<small>同意、拒绝或等待超时</small></span>›</button>
+<button data-op="read"><i>02</i><span>只读优先<small>对比查看与修改的判定</small></span>›</button>
+<button data-op="stop"><i>03</i><span>撤回授权<small>核对旧申请与后续操作</small></span>›</button>
+</section></div>
+<section id="log"><div class="row"><b>证据流水</b><small id="run"></small><a id="download" hidden>下载报告 ↓</a></div><div id="rows"></div></section>
+<footer>AGL　/　课程交互原型　 ·　审批仅作用于本地合成数据，宿主状态只读。</footer>
+</main><script src="/board/app.js"></script></html>

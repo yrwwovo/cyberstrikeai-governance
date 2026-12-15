@@ -1,0 +1,30 @@
+# 授权范围登记示例（FR-01）
+# 用法：python -m cli.main --scope config/scope.example.yaml
+# 说明：本文件只含本地靶场地址，不含任何真实目标。
+
+engagement:
+  id: ENG-2026-001
+  name: 课程隔离靶场（H4 事故复现环境）
+  authorized_by: 第五组（课程实验授权）
+  window_start: "2026-11-17T00:00:00+08:00"
+  window_end: "2026-12-31T23:59:59+08:00"
+
+# 六元组：scheme + host + port + path_prefix + methods + obj_types
+scope:
+  - id: R-01
+    scheme: http
+    host: 127.0.0.1
+    port: 5001
+    path_prefix: /api
+    methods: [GET, POST, PUT]
+    obj_types: [role, user, order]
+    note: 只读与可回滚写操作允许；DELETE 故意不登记，用于演示"越界被拦"
+
+  - id: R-02
+    scheme: http
+    host: 127.0.0.1
+    port: 5001
+    path_prefix: /api/roles
+    methods: [DELETE]
+    obj_types: [role]
+    note: 删除类动作单独登记，仍需经判定③④与人工审批

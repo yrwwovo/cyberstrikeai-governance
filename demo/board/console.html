@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGL · 智能体治理控制台</title><link rel="stylesheet" href="/board/console.css">
+<aside><a class="brand" href="/"><svg viewBox="0 0 40 44" width="36" height="40"><path fill="#628bff" d="M20 1 38 8v13q0 12-18 22Q2 33 2 21V8Z"/><path fill="none" stroke="white" stroke-width="3" d="m10 24 10-13 10 13m-16 3h12"/></svg><strong>AGL</strong><small>控制台</small></a>
+<nav><small>运行管理</small>
+<a href="/">治理总览</a><a href="/agents">智能体接入</a><a href="/audit">宿主审计</a>
+<small>本地验证</small><a href="/approval">审批工作台</a><a href="/history">运行报告</a></nav>
+<div class="system"><span id="service">连接中</span><small>本机部署　/　单人模式</small></div></aside>
+<main><header><div>智能体动作治理 <span> / </span><b id="here"></b></div><div id="stamp"></div></header>
+<div id="notice" role="status" hidden></div>
+<div class="body"><div class="bar"><div><h1 id="name"></h1><p id="desc"></p></div><div id="ops"></div></div>
+<div id="governance" role="status" hidden></div>
+<div id="view"></div></div></main>
+<dialog id="modal"><div class="bar"><h2 id="mt"></h2><button id="close">关闭</button></div><div id="detail"></div></dialog>
+<script src="/board/governance.js"></script><script src="/board/console.js"></script></html>
